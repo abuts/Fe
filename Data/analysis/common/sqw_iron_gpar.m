@@ -63,11 +63,11 @@ end
 g_scale = 100;
 T = par(2);
 en_scl = (en(:)-g_scale)/g_scale;
-gamma = par(3)+par(4)*(en_scl+par(5)*en_scl);
+gamma = par(3)+en_scl.*(par(7)+par(8)*en_scl);
 
 % Dispersion and spectral weight(=Seff/2)
 %[wdisp,idisp] = disp_bcc_hfm(qh,qk,ql,par(4:end));
-[wdisp,idisp] = disp_bcc_hfm(qh,qk,ql,par(6:8));
+[wdisp,idisp] = disp_bcc_hfm(qh,qk,ql,par(4:6));
 
 % Broaden by damped simple harmonic oscillator, preserving static susceptibility
 weight = (((4/3)*290.6)*idisp{1}) .* (dsho_over_eps (en, wdisp{1}, gamma) .* bose_times_eps(en,T));
