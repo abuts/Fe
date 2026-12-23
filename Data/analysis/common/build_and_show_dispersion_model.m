@@ -1,6 +1,10 @@
-function build_and_show_dispersion_model(fg,pl_pannels,param)
+function build_and_show_dispersion_model(fg,pl_pannels,param,disp_fun)
 % find spaghetty plot or build it from input parameters
 % and add dispersion model to this spaghetty plot
+
+if nargin < 4 || isempty(disp_fun)
+    disp_fun = @disp_bcc_hfm;
+end
 
 figure(fg);
 hold on;
@@ -14,7 +18,7 @@ end
 ax = fg.CurrentAxes;
 ax.Title.String = num2str(param(:)');
 
-pl = sw_plot_from_proj_data(pl_pannels,param);
+pl = sw_plot_from_proj_data(pl_pannels,param,disp_fun);
 pl.LineWidth = 2;
 pl.Color = 'r';
 pl.Tag = 'Fe_Dispersion_model';

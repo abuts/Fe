@@ -1,4 +1,10 @@
-function pl = sw_plot_from_proj_data(pl_pannels,par)
+function pl = sw_plot_from_proj_data(pl_pannels,par,disp_fun)
+
+if nargin < 3 || isempty(disp_fun)
+    disp_fun = @disp_bcc_hfm;
+elseif ischar(disp_fun) || (isstring(disp_fun) && isscalar(disp_fun))
+    disp_fun = str2func(char(disp_fun));
+end
 
 n_pannels = numel(pl_pannels);
 
@@ -27,8 +33,17 @@ for i=1:n_pannels
 
     Np = numel(pl_pannels(i).x)-1;
     hkl = hkl_path_from_proj(Np,rlu,i+1);
-    [wdisp,idisp] = disp_bcc_hfm(hkl(1,:),hkl(2,:),hkl(3,:),par);
-    hp{i} = idisp{1} .*wdisp{1};
+    if nargout(disp_fun) == 1
+        wdisp = disp_fun(hkl(1,:),hkl(2,:),hkl(3,:),par);
+        if iscell(wdisp)
+            hp{i} = wdisp{1};
+        else
+            hp{i} = reshape(wdisp(:,1), 1, []);
+        end
+    else
+        [wdisp,idisp] = disp_fun(hkl(1,:),hkl(2,:),hkl(3,:),par);
+        hp{i} = idisp{1} .*wdisp{1};
+    end
     % en0 = wdisp{1};
     % en0sq =en0.^2;
     % g_sq = gamma*gamma;

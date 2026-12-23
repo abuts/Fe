@@ -20,11 +20,11 @@ restart_fileName = fullfile(root_path, 'show_disp_line_wit_sliders_settings.mat'
 default_slider_text = ['gamma:10,20,100;' ...
     ' Seff:0.1,2; gap:0,0,10; J0:10,30,50; J1:-30,10,30;' ...
     'J2:-10,-5,30; J3:-20,10,30; J4:-10,10,10; J5:-5,1,5'];
-default_cuts_source = 'build_spaghetti_from_data';
-default_overplot_fcn = 'build_and_show_dispersion_model';
+default_cuts_source = '';
+default_disp_fcn = 'disp_bcc_hfm';
 
-[init_settings, init_cuts_source, init_overplot_fcn] = load_config_file(restart_fileName);
-active_cuts_source = '';
+[init_settings, init_cuts_source, init_disp_fcn] = load_config_file(restart_fileName);
+active_cuts_source = '__uninitialized__';
 
 %--------------------------------------------------------------
 % Main figure and tab group
@@ -80,7 +80,8 @@ cutsLabel.Layout.Column = [1 3];
 
 cutsEdit = uieditfield(initGrid, 'text', ...
     'Value', init_cuts_source, ...
-    'Tooltip', 'Enter workspace d2d/IX_dataset_2d variable name, .mat file path(s) separated by ";", or build_spaghetti_from_data');
+    'Placeholder', 'Default panels (or enter d2d variable / .mat file(s))', ...
+    'Tooltip', 'Leave empty for default panels in build_spaghetti_from_data, or enter workspace d2d/IX_dataset_2d variable name or .mat file path(s) separated by ";"');
 cutsEdit.Layout.Row = 2;
 cutsEdit.Layout.Column = 1;
 
@@ -97,13 +98,13 @@ cutsWsBtn.Layout.Row = 2;
 cutsWsBtn.Layout.Column = 3;
 
 overplotLabel = uilabel(initGrid, ...
-    'Text', '2) Function to overplot spaghetti plot (name, @handle, or .m file):');
+    'Text', '2) Dispersion function for spaghetti overplot (replaces disp_bcc_hfm):');
 overplotLabel.Layout.Row = 3;
 overplotLabel.Layout.Column = [1 3];
 
 overplotEdit = uieditfield(initGrid, 'text', ...
-    'Value', init_overplot_fcn, ...
-    'Tooltip', 'Function accepting (fg, pl_pannels, param) or (pl_pannels, param)');
+    'Value', init_disp_fcn, ...
+    'Tooltip', 'Dispersion function [wdisp, sf] = fun(qh, qk, ql, par) used by sw_plot_from_proj_data (name, @handle, or .m file)');
 overplotEdit.Layout.Row = 4;
 overplotEdit.Layout.Column = [1 2];
 
@@ -296,17 +297,20 @@ GenerateSliders(editBox, false);
     function [sText, sCuts, sFunc] = load_config_file(cfgFile)
         sText = default_slider_text;
         sCuts = default_cuts_source;
-        sFunc = default_overplot_fcn;
+        sFunc = default_disp_fcn;
         if ~isempty(cfgFile) && isfile(cfgFile)
             ld = load(cfgFile);
             if isfield(ld, 'textValue') && ~isempty(ld.textValue)
                 sText = char(ld.textValue);
             end
-            if isfield(ld, 'dndCutsSource') && ~isempty(ld.dndCutsSource)
+            if isfield(ld, 'dndCutsSource')
                 sCuts = char(ld.dndCutsSource);
+                if strcmp(strtrim(sCuts), 'build_spaghetti_from_data')
+                    sCuts = default_cuts_source;
+                end
             end
-            if isfield(ld, 'overplotFunc') && ~isempty(ld.overplotFunc)
-                sFunc = char(ld.overplotFunc);
+            if isfield(ld, 'dispFunc') && ~isempty(ld.dispFunc)
+                sFunc = char(ld.dispFunc);
             end
         end
     end
@@ -475,33 +479,21 @@ GenerateSliders(editBox, false);
     function [fg, pl_pannels] = resolve_and_plot_cuts(forceReplot)
         fg = findobj('Tag', 'Fe_Spaghetty_Plot');
         src = strtrim(cutsEdit.Value);
-        if isempty(src)
-            src = default_cuts_source;
-            cutsEdit.Value = src;
-        end
 
-        if ~forceReplot && ~isempty(fg) && all(isgraphics(fg)) && strcmp(src, active_cuts_source)
+        needsReplot = forceReplot || isempty(fg) || ~all(isgraphics(fg)) || ~strcmp(src, active_cuts_source);
+        if ~needsReplot
             fg = fg(1);
             pl_pannels = fg.UserData;
             return;
         end
 
-        if ~isempty(fg) && any(isgraphics(fg))
-            delete(fg(isgraphics(fg)));
-        end
-
-        if strcmp(src, default_cuts_source) || strcmp(src, ['@', default_cuts_source])
-            [fg, pl_pannels] = build_or_show_spaghetty();
-            active_cuts_source = src;
-            return;
-        end
-
         try
-            dnd_data = load_dnd_cuts_from_source(src);
-            [pl_pannels, ~, fg] = spaghetti_plot(dnd_data);
-            fg.Tag = 'Fe_Spaghetty_Plot';
-            fg.UserData = pl_pannels;
-            fg.Name = 'Fe Dispersion search area';
+            if isempty(src) || strcmpi(src, 'default') || strcmp(src, 'build_spaghetti_from_data')
+                dnd_data = [];
+            else
+                dnd_data = load_dnd_cuts_from_source(src);
+            end
+            [fg, pl_pannels] = build_or_show_spaghetty(dnd_data, true);
             active_cuts_source = src;
         catch ME
             fg = [];
@@ -561,7 +553,7 @@ GenerateSliders(editBox, false);
     function fh = resolve_overplot_handle()
         funcStr = strtrim(overplotEdit.Value);
         if isempty(funcStr)
-            funcStr = default_overplot_fcn;
+            funcStr = default_disp_fcn;
             overplotEdit.Value = funcStr;
         end
         if startsWith(funcStr, '@(')
@@ -574,7 +566,7 @@ GenerateSliders(editBox, false);
         if isfile(funcStr) || endsWith(funcStr, '.m', 'IgnoreCase', true)
             [fdir, fname] = fileparts(funcStr);
             if ~isfile(funcStr)
-                error('Overplot function file not found: %s', funcStr);
+                error('Dispersion function file not found: %s', funcStr);
             end
             if ~isempty(fdir)
                 curWhich = which(fname);
@@ -585,7 +577,7 @@ GenerateSliders(editBox, false);
             fh = str2func(fname);
         else
             if isempty(which(funcStr))
-                error('Overplot function "%s" was not found on the MATLAB path.', funcStr);
+                error('Dispersion function "%s" was not found on the MATLAB path.', funcStr);
             end
             fh = str2func(funcStr);
         end
@@ -593,45 +585,12 @@ GenerateSliders(editBox, false);
 
     function call_overplot_fcn(fg, pl_pannels, param)
         try
-            fh = resolve_overplot_handle();
-            n_args = nargin(fh);
-            if n_args == 3
-                fh(fg, pl_pannels, param);
-            elseif n_args == 2
-                overplot_with_two_arg_fcn(fh, fg, pl_pannels, param);
-            else
-                try
-                    fh(fg, pl_pannels, param);
-                catch ME
-                    if strcmp(ME.identifier, 'MATLAB:TooManyInputs') || ...
-                            strcmp(ME.identifier, 'MATLAB:narginchk:tooManyInputs')
-                        overplot_with_two_arg_fcn(fh, fg, pl_pannels, param);
-                    else
-                        rethrow(ME);
-                    end
-                end
-            end
+            disp_fh = resolve_overplot_handle();
+            build_and_show_dispersion_model(fg, pl_pannels, param, disp_fh);
         catch ME
             uialert(fig, ...
-                sprintf('Failed to run overplot function "%s":\n%s', overplotEdit.Value, ME.message), ...
-                'Overplot Function Error');
-        end
-    end
-
-    function overplot_with_two_arg_fcn(fh, fg, pl_pannels, param)
-        figure(fg);
-        hold on;
-        pl = findobj(fg, 'Tag', 'Fe_Dispersion_model');
-        if ~isempty(pl) && any(isgraphics(pl))
-            delete(pl(isgraphics(pl)));
-        end
-        ax = fg.CurrentAxes;
-        if ~isempty(ax) && isgraphics(ax)
-            ax.Title.String = num2str(param(:)');
-        end
-        pl = fh(pl_pannels, param);
-        if ~isempty(pl) && all(isgraphics(pl))
-            set(pl, 'LineWidth', 2, 'Color', 'r', 'Tag', 'Fe_Dispersion_model');
+                sprintf('Failed to run dispersion function "%s":\n%s', overplotEdit.Value, ME.message), ...
+                'Dispersion Function Error');
         end
     end
 
@@ -678,11 +637,11 @@ GenerateSliders(editBox, false);
         textValue = strjoin(sub_val, '; ');
         editBox.Value = textValue;
         dndCutsSource = strtrim(cutsEdit.Value);
-        overplotFunc = strtrim(overplotEdit.Value);
+        dispFunc = strtrim(overplotEdit.Value);
         cfgFile = strtrim(configEdit.Value);
         if isempty(cfgFile)
             cfgFile = res.restart_file;
         end
-        save(cfgFile, 'textValue', 'dndCutsSource', 'overplotFunc');
+        save(cfgFile, 'textValue', 'dndCutsSource', 'dispFunc');
     end
 end
