@@ -1,4 +1,4 @@
-function show_disp_line_with_sliders()
+function spaghetti_with_disp_sliders()
 %--------------------------------------------------------------
 % Layout parameters
 %--------------------------------------------------------------
@@ -15,15 +15,9 @@ topAreaHeight = 90;     % Textbox + Generate button area inside Sliders tab
 bottomMargin = 20;
 
 root_path = fileparts(mfilename('fullpath'));
-restart_fileName = fullfile(root_path, 'show_disp_line_wit_sliders_settings.mat');
+restart_fileName = fullfile(root_path, 'spaghetti_with_disp_sliders_settings.mat');
 
-default_slider_text = ['gamma:10,20,100;' ...
-    ' Seff:0.1,2; gap:0,0,10; J0:10,30,50; J1:-30,10,30;' ...
-    'J2:-10,-5,30; J3:-20,10,30; J4:-10,10,10; J5:-5,1,5'];
-default_cuts_source = '';
-default_disp_fcn = 'disp_bcc_hfm';
-
-[init_settings, init_cuts_source, init_disp_fcn] = load_config_file(restart_fileName);
+[init_settings, cuts_source, init_disp_fcn] = load_config_file_(restart_fileName);
 active_cuts_source = '__uninitialized__';
 
 %--------------------------------------------------------------
@@ -37,7 +31,7 @@ tabGroup = uitabgroup(fig, ...
     'Position', [0 0 figWidth minFigHeight]);
 
 slidersTab = uitab(tabGroup, 'Title', 'Sliders');
-initTab = uitab(tabGroup, 'Title', 'initialization');
+initTab = uitab(tabGroup, 'Title', 'configuration');
 
 %--------------------------------------------------------------
 % Tab 1: Sliders
@@ -74,14 +68,14 @@ initGrid = uigridlayout(initTab, [8, 3], ...
     'ColumnWidth', {'1x', 100, 100});
 
 cutsLabel = uilabel(initGrid, ...
-    'Text', '1) DnD cuts array (workspace variable, expression, or .mat file(s)):');
+    'Text', 'DnD cuts array (workspace variable, or .mat file(s)):');
 cutsLabel.Layout.Row = 1;
 cutsLabel.Layout.Column = [1 3];
 
 cutsEdit = uieditfield(initGrid, 'text', ...
-    'Value', init_cuts_source, ...
+    'Value', cuts_source, ...
     'Placeholder', 'Default panels (or enter d2d variable / .mat file(s))', ...
-    'Tooltip', 'Leave empty for default panels in build_spaghetti_from_data, or enter workspace d2d/IX_dataset_2d variable name or .mat file path(s) separated by ";"');
+    'Tooltip', 'Workspace"s d2d array variable name or path to .mat file containing this array or array with additional data');
 cutsEdit.Layout.Row = 2;
 cutsEdit.Layout.Column = 1;
 
@@ -98,13 +92,13 @@ cutsWsBtn.Layout.Row = 2;
 cutsWsBtn.Layout.Column = 3;
 
 overplotLabel = uilabel(initGrid, ...
-    'Text', '2) Dispersion function for spaghetti overplot (replaces disp_bcc_hfm):');
+    'Text', 'Dispersion function for spaghetti overplot (replaces disp_bcc_hfm):');
 overplotLabel.Layout.Row = 3;
 overplotLabel.Layout.Column = [1 3];
 
 overplotEdit = uieditfield(initGrid, 'text', ...
     'Value', init_disp_fcn, ...
-    'Tooltip', 'Dispersion function [wdisp, sf] = fun(qh, qk, ql, par) used by sw_plot_from_proj_data (name, @handle, or .m file)');
+    'Tooltip', 'Dispersion function [wdisp, sf] = fun(qh, qk, ql, par) used to overplot spaghetti');
 overplotEdit.Layout.Row = 4;
 overplotEdit.Layout.Column = [1 2];
 
@@ -115,7 +109,7 @@ overplotBrowseBtn.Layout.Row = 4;
 overplotBrowseBtn.Layout.Column = 3;
 
 configLabel = uilabel(initGrid, ...
-    'Text', '3) Configuration file (.mat) for initial settings:');
+    'Text', 'Configuration file (.mat) for store/restore settings:');
 configLabel.Layout.Row = 5;
 configLabel.Layout.Column = [1 3];
 
@@ -273,7 +267,7 @@ GenerateSliders(editBox, false);
             return;
         end
         restart_fileName = cfgFile;
-        [sText, sCuts, sFunc] = load_config_file(restart_fileName);
+        [sText, sCuts, sFunc] = load_config_file_(restart_fileName);
         editBox.Value = sText;
         cutsEdit.Value = sCuts;
         overplotEdit.Value = sFunc;
@@ -294,26 +288,6 @@ GenerateSliders(editBox, false);
         change_and_save_editbox_values(editBox);
     end
 
-    function [sText, sCuts, sFunc] = load_config_file(cfgFile)
-        sText = default_slider_text;
-        sCuts = default_cuts_source;
-        sFunc = default_disp_fcn;
-        if ~isempty(cfgFile) && isfile(cfgFile)
-            ld = load(cfgFile);
-            if isfield(ld, 'textValue') && ~isempty(ld.textValue)
-                sText = char(ld.textValue);
-            end
-            if isfield(ld, 'dndCutsSource')
-                sCuts = char(ld.dndCutsSource);
-                if strcmp(strtrim(sCuts), 'build_spaghetti_from_data')
-                    sCuts = default_cuts_source;
-                end
-            end
-            if isfield(ld, 'dispFunc') && ~isempty(ld.dispFunc)
-                sFunc = char(ld.dispFunc);
-            end
-        end
-    end
 
 %--------------------------------------------------------------
 % Callback for Generate button
@@ -322,7 +296,7 @@ GenerateSliders(editBox, false);
         if nargin < 2
             forceReplot = false;
         end
-        [names, values, ok] = parse_text_input(editBox);
+        [names, values, ok] = parse_text_input_(editBox,fig,restart_fileName);
         if ~ok
             return;
         end
@@ -400,150 +374,37 @@ GenerateSliders(editBox, false);
         end
     end
 
-    function [names, values, ok] = parse_text_input(editBox)
-        ok = false;
-        names = {};
-        values = [];
-        text = editBox.Value;
-        blocks = strsplit(text, ';');
-        n_sliders = numel(blocks);
-        if n_sliders == 1 && isempty(strtrim(blocks{1}))
-            uialert(fig, ...
-                'Please enter at least one numeric value.', ...
-                'Invalid input');
-            return;
-        end
-        names = cell(1, n_sliders);
-        values = zeros(3, n_sliders);
-        valid_blocks = true(1, n_sliders);
-        for i = 1:numel(blocks)
-            blk = strtrim(blocks{i});
-            if isempty(blk)
-                valid_blocks(i) = false;
-                continue;
-            end
-            block_info = strsplit(blk, ':');
-            if numel(block_info) ~= 2
-                uialert(fig, ...
-                    sprintf('Problem with slider N%d ("%s"): expected Name:min,val,max', i, blk), ...
-                    'Invalid input');
-                return;
-            end
-            names{i} = regexprep(block_info{1}, '^\s+|\s+$', '');
-            val_s = strsplit(block_info{2}, {',', ' '});
-            valid = cellfun(@(x)~isempty(x), val_s);
-            val_d = str2double(val_s(valid));
-            if isempty(val_d) || any(isnan(val_d))
-                uialert(fig, ...
-                    sprintf('Problem with slider N%d, name %s: non-numeric values.', i, names{i}), ...
-                    'Invalid input');
-                return;
-            end
-            min_val = val_d(1);
-            max_val = val_d(end);
-            if numel(val_d) == 2
-                mid_val = 0.5*(min_val + max_val);
-            elseif numel(val_d) == 3
-                mid_val = val_d(2);
-            else
-                uialert(fig, ...
-                    sprintf('Problem with slider N%d, name %s\n%s', ...
-                    i, names{i}, ...
-                    'Initial slider values must be two or three numbers separated by spaces or commas'), ...
-                    'Invalid input');
-                return;
-            end
-            if min_val >= max_val
-                uialert(fig, ...
-                    sprintf('Max slider value %g should be larger than min slider value %g', ...
-                    max_val, min_val), ...
-                    'Invalid input');
-                return;
-            end
-            values(1, i) = min_val;
-            values(2, i) = mid_val;
-            values(3, i) = max_val;
-        end
-        names = names(valid_blocks);
-        values = values(:, valid_blocks);
-        result.names = names;
-        result.values = values;
-        result.restart_file = restart_fileName;
-        editBox.UserData = result;
-        ok = true;
-    end
 
 %--------------------------------------------------------------
 % DnD cuts resolution & spaghetti plotting
 %--------------------------------------------------------------
-    function [fg, pl_pannels] = resolve_and_plot_cuts(forceReplot)
-        fg = findobj('Tag', 'Fe_Spaghetty_Plot');
+    function [fg, dnd_pannels] = resolve_and_plot_cuts(forceReplot)
+        fg = findobj('Tag', 'Spaghetty_Plot_forSliders');
         src = strtrim(cutsEdit.Value);
 
         needsReplot = forceReplot || isempty(fg) || ~all(isgraphics(fg)) || ~strcmp(src, active_cuts_source);
         if ~needsReplot
             fg = fg(1);
-            pl_pannels = fg.UserData;
+            dnd_pannels = fg.UserData;
             return;
         end
 
         try
-            if isempty(src) || strcmpi(src, 'default') || strcmp(src, 'build_spaghetti_from_data')
-                dnd_data = [];
+            if isempty(src) || strcmpi(src, 'default')
+                [dnd_pannels,fg] = get_spaghetti_from_inputs_and_plot_it_();
             else
-                dnd_data = load_dnd_cuts_from_source(src);
+                [dnd_pannels,fg] = get_spaghetti_from_inputs_and_plot_it_(src);
             end
-            [fg, pl_pannels] = build_or_show_spaghetty(dnd_data, true);
+            %[fg, pl_pannels] = build_or_show_spaghetti_(dnd_data, true);
             active_cuts_source = src;
+            fg.Tag = 'Spaghetty_Plot_forSliders';
+            fg.UserData  = dnd_pannels;
         catch ME
             fg = [];
-            pl_pannels = [];
+            dnd_pannels = [];
             uialert(fig, ...
                 sprintf('Failed to load or plot DnD cuts from "%s":\n%s', src, ME.message), ...
                 'DnD Cuts Error');
-        end
-    end
-
-    function dnd_data = load_dnd_cuts_from_source(src)
-        parts = strtrim(strsplit(src, ';'));
-        parts = parts(~cellfun(@isempty, parts));
-        if numel(parts) > 1 || isfile(parts{1}) || endsWith(parts{1}, '.mat', 'IgnoreCase', true)
-            cut_cells = {};
-            for idx = 1:numel(parts)
-                fpath = parts{idx};
-                if ~isfile(fpath)
-                    error('DnD cuts file not found: %s', fpath);
-                end
-                ld = load(fpath);
-                extracted = extract_dnd_from_struct(ld);
-                if isempty(extracted)
-                    error('No d2d or IX_dataset_2d array found in file: %s', fpath);
-                end
-                cut_cells{end+1} = reshape(extracted, 1, []); %#ok<AGROW>
-            end
-            dnd_data = [cut_cells{:}];
-        else
-            dnd_data = evalin('base', src);
-            if isempty(dnd_data) || ~(isa(dnd_data, 'd2d') || isa(dnd_data, 'IX_dataset_2d'))
-                error('Expression "%s" must evaluate to a non-empty d2d or IX_dataset_2d array.', src);
-            end
-        end
-    end
-
-    function cuts = extract_dnd_from_struct(ld)
-        cuts = [];
-        fnames = fieldnames(ld);
-        for idx = 1:numel(fnames)
-            val = ld.(fnames{idx});
-            if ~isempty(val) && (isa(val, 'd2d') || isa(val, 'IX_dataset_2d'))
-                cuts = val;
-                return;
-            elseif isstruct(val) && isfield(val, 'combined_ds') && ...
-                    isfield(val.combined_ds, 'data') && ...
-                    (isa(val.combined_ds.data, 'd2d') || isa(val.combined_ds.data, 'IX_dataset_2d'))
-                cuts = val.combined_ds.data;
-                return;
-            end
         end
     end
 
@@ -586,7 +447,7 @@ GenerateSliders(editBox, false);
     function call_overplot_fcn(fg, pl_pannels, param)
         try
             disp_fh = resolve_overplot_handle();
-            build_and_show_dispersion_model(fg, pl_pannels, param, disp_fh);
+            build_and_show_dispersion_model_(fg, pl_pannels, param, disp_fh);
         catch ME
             uialert(fig, ...
                 sprintf('Failed to run dispersion function "%s":\n%s', overplotEdit.Value, ME.message), ...

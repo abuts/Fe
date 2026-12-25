@@ -42,7 +42,7 @@ end
 function okPressed(editBox)
 % Callback executed when OK is pressed
 
-[fg,pl_pannels]  = build_or_show_spaghetty();
+[fg,pl_pannels]  = build_or_show_spaghetti_();
 % Read contents of textbox
 textValue = editBox.Value;
 param = str2double(strsplit(textValue, ','));
@@ -50,6 +50,6 @@ ax = fg.CurrentAxes;
 ax.Title.String = textValue;
 save('show_disp_line_settings.mat',"textValue");
 %
-build_and_show_dispersion_model(fg,pl_pannels,param)
+build_and_show_dispersion_model_(fg,pl_pannels,param)
 
 end
