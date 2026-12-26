@@ -28,7 +28,7 @@ default_labels = {'G', 'H', 'N', 'G', 'P', 'N'};
 
 app_config = struct( ...
     'wdisp', [], ...
-    'comb_ranges', [], ...
+    'comb_ranges', {{}}, ...
     'labels', {default_labels}, ...
     'dispFunc', default_disp_fcn, ...
     'sliders_init', default_sliders_init);
@@ -169,14 +169,14 @@ cutsWsBtn.Layout.Column = 3;
 
 % Field: comb_ranges
 combRangesLabel = uilabel(fieldsGrid, ...
-    'Text', 'Combine ranges (comb_ranges: struct array with 2xN data_ranges):');
+    'Text', 'Combine ranges (comb_ranges: cell array of 2xN arrays):');
 combRangesLabel.Layout.Row = 3;
 combRangesLabel.Layout.Column = [1 3];
 
 combRangesEdit = uieditfield(fieldsGrid, 'text', ...
     'Value', '', ...
-    'Placeholder', 'Empty (or .mat file(s), workspace variable, or {[...], [...]})', ...
-    'Tooltip', 'Empty, .mat file(s), workspace variable, or cell/matrix literal {[...], [...]}', ...
+    'Placeholder', 'Empty (or .mat file(s), workspace variable, or [min1,min2;max1,max2],[...])', ...
+    'Tooltip', 'Empty, .mat file(s), workspace variable, or [min11,min12;max11,max12],[min21,min22;max21,max22]', ...
     'ValueChangedFcn', @(~,~)onCombRangesChanged());
 combRangesEdit.Layout.Row = 4;
 combRangesEdit.Layout.Column = 1;
@@ -287,7 +287,7 @@ GenerateSliders(editBox, true);
                 else
                     uialert(fig, ME.message, 'Combine Ranges Error');
                 end
-                app_config.comb_ranges = [];
+                app_config.comb_ranges = {};
                 combRangesEdit.Value = '';
             end
         end
@@ -408,13 +408,13 @@ GenerateSliders(editBox, true);
     end
 
     function tf = is_dnd_array_(val)
-        tf = ~isempty(val) && (isa(val, 'd2d') || isa(val, 'DnDBase') || isa(val, 'IX_dataset_2d'));
+        tf = ~isempty(val) && (isa(val, 'd2d'));
     end
 
     function cr = resolve_comb_ranges_from_text_(txt)
         s = strtrim(txt);
         if isempty(s) || strcmp(s, '[]') || strcmpi(s, 'none')
-            cr = [];
+            cr = {};
             return;
         end
         if startsWith(s, 'from_config_file', 'IgnoreCase', true)
@@ -422,42 +422,40 @@ GenerateSliders(editBox, true);
             return;
         end
 
-        if startsWith(s, '{')
-            if strcmp(regexprep(s, '\s+', ''), '{}')
-                cr = [];
+        if startsWith(s, '{') || startsWith(s, '[')
+            inner_s = s;
+            if startsWith(inner_s, '{')
+                if ~endsWith(inner_s, '}')
+                    error('Invalid cell literal for comb_ranges: "%s".', s);
+                end
+                inner_s = strtrim(inner_s(2:end-1));
+            end
+            if isempty(inner_s)
+                cr = {};
                 return;
             end
-            tokens = regexp(s, '\[([^\[\]]*)\]', 'tokens');
-            if isempty(tokens)
-                error('Invalid cell literal for comb_ranges: "%s".', s);
+            remainder = regexprep(inner_s, '\[[^\[\]]*\]', '');
+            if ~isempty(regexprep(remainder, '[\s,;]', ''))
+                error('Invalid comb_ranges format: "%s". Expected [min1,min2;max1,max2],[...].', s);
             end
-            cells = cell(1, numel(tokens));
+            tokens = regexp(inner_s, '\[([^\[\]]*)\]', 'tokens');
+            if isempty(tokens)
+                cr = {};
+                return;
+            end
+            cr = cell(1, numel(tokens));
             for idx = 1:numel(tokens)
                 inner = strtrim(tokens{idx}{1});
                 if isempty(inner)
-                    cells{idx} = [];
+                    cr{idx} = [];
                 else
                     mat = str2num(inner); %#ok<ST2NM>
-                    if isempty(mat) || ~isnumeric(mat) || size(mat, 1) ~= 2
+                    if isempty(mat) || ~isnumeric(mat) || ~ismatrix(mat) || size(mat, 1) ~= 2
                         error('Each entry in comb_ranges must be empty or a 2xN numeric matrix.');
                     end
-                    cells{idx} = mat;
+                    cr{idx} = mat;
                 end
             end
-            cr = struct('data_ranges', cells);
-            return;
-        end
-
-        if startsWith(s, '[')
-            mat = str2num(s); %#ok<ST2NM>
-            if isempty(mat)
-                cr = [];
-                return;
-            end
-            if ~isnumeric(mat) || size(mat, 1) ~= 2
-                error('comb_ranges matrix must be 2xN numeric.');
-            end
-            cr = struct('data_ranges', {mat});
             return;
         end
 
@@ -479,10 +477,10 @@ GenerateSliders(editBox, true);
                     if isempty(one_cr)
                         cr_cells{idx} = [];
                     else
-                        cr_cells{idx} = one_cr(1).data_ranges;
+                        cr_cells{idx} = one_cr{1};
                     end
                 end
-                cr = struct('data_ranges', cr_cells);
+                cr = cr_cells;
             end
             validate_comb_ranges_(cr);
             return;
@@ -515,23 +513,23 @@ GenerateSliders(editBox, true);
 
     function cr = coerce_comb_ranges_(val, nameStr)
         if isempty(val)
-            cr = [];
-        elseif isstruct(val) && isfield(val, 'data_ranges')
-            cr = val;
+            cr = {};
         elseif iscell(val)
-            cr = struct('data_ranges', val(:)');
+            cr = val(:)';
+        elseif isstruct(val) && isfield(val, 'data_ranges')
+            cr = {val.data_ranges};
         elseif isnumeric(val) && size(val, 1) == 2
-            cr = struct('data_ranges', {val});
+            cr = {val};
         else
-            error('Variable "%s" must be empty, a struct array with data_ranges, a cell array, or a 2xN matrix.', nameStr);
+            error('Variable "%s" must be empty, a cell array of 2xN matrices, a struct array with data_ranges, or a 2xN matrix.', nameStr);
         end
     end
 
     function validate_comb_ranges_(cr)
         for idx = 1:numel(cr)
-            dr = cr(idx).data_ranges;
-            if ~isempty(dr) && (~isnumeric(dr) || size(dr, 1) ~= 2)
-                error('comb_ranges(%d).data_ranges must be empty or a 2xN numeric matrix.', idx);
+            dr = cr{idx};
+            if ~isempty(dr) && (~isnumeric(dr) || ~ismatrix(dr) || size(dr, 1) ~= 2)
+                error('comb_ranges{%d} must be empty or a 2xN numeric matrix.', idx);
             end
         end
     end
@@ -573,22 +571,30 @@ GenerateSliders(editBox, true);
         n_el = numel(cr);
         parts = cell(1, n_el);
         for idx = 1:n_el
-            dr = cr(idx).data_ranges;
+            if iscell(cr)
+                dr = cr{idx};
+            elseif isstruct(cr) && isfield(cr, 'data_ranges')
+                dr = cr(idx).data_ranges;
+            else
+                s = sprintf('from_config_file (%dx%d %s)', size(cr, 1), size(cr, 2), class(cr));
+                return;
+            end
             if isempty(dr)
                 parts{idx} = '[]';
             elseif isnumeric(dr)
-                parts{idx} = mat2str(dr, 4);
+                n_rows = size(dr, 1);
+                row_strs = cell(1, n_rows);
+                for r = 1:n_rows
+                    val_strs = arrayfun(@(v)sprintf('%.6g', v), dr(r, :), 'UniformOutput', false);
+                    row_strs{r} = strjoin(val_strs, ',');
+                end
+                parts{idx} = ['[' strjoin(row_strs, ';') ']'];
             else
-                s = sprintf('from_config_file (%dx%d struct)', size(cr, 1), size(cr, 2));
+                s = sprintf('from_config_file (%dx%d %s)', size(cr, 1), size(cr, 2), class(cr));
                 return;
             end
         end
-        candidate = ['{' strjoin(parts, ', ') '}'];
-        if numel(candidate) <= 1000
-            s = candidate;
-        else
-            s = sprintf('from_config_file (%dx%d struct)', size(cr, 1), size(cr, 2));
-        end
+        s = strjoin(parts, ',');
     end
 
 %--------------------------------------------------------------

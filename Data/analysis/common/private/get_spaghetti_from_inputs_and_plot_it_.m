@@ -38,8 +38,13 @@ if ~isempty(comb_ranges)
             x_centers = 0.5 * (pl_pannels(i).x(1:end-1) + pl_pannels(i).x(2:end));
         end
         x_range = min_max(x_centers);
-        pan0(i+1) = pan0(i) + x_range(2);
-        dr = comb_ranges(i).data_ranges;
+        %pan0(i+1) = pan0(i) + x_range(2); % unshifted DS
+        pan0(i+1) = x_range(2);
+        if iscell(comb_ranges)
+            dr = comb_ranges{i};
+        else
+            dr = [];
+        end
         if ~isempty(dr) && isnumeric(dr) && size(dr, 1) >= 2
             all_y{i} = [dr(2, :); dr(2, :)];
             all_x{i} = repmat([pan0(i); pan0(i+1)], 1, size(dr, 2));
