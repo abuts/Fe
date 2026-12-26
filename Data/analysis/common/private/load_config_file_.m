@@ -24,7 +24,7 @@ default_sliders_init = [...
     'J2:-10,-5,30; J3:-20,10,30; J4:-10,10,10; J5:-5,1,5'];
 default_disp_fcn = 'disp_bcc_hfm';
 default_labels = {'G', 'H', 'N', 'G', 'P', 'N'};
-default_comb_ranges = [];
+default_comb_ranges = {};
 
 canon_fields = {'wdisp', 'comb_ranges', 'labels', 'dispFunc', 'sliders_init'};
 present = struct( ...
@@ -35,7 +35,7 @@ present = struct( ...
     'sliders_init', false);
 cfg = struct( ...
     'wdisp', [], ...
-    'comb_ranges', [], ...
+    'comb_ranges', {{}}, ...
     'labels', {{}}, ...
     'dispFunc', '', ...
     'sliders_init', '');
@@ -51,21 +51,17 @@ if ~isempty(cfgFile) && isfile(cfgFile)
         end
     end
 
-    if isfield(ld, 'wdisp') && ~isempty(ld.wdisp) && ...
-            (isa(ld.wdisp, 'd2d') || isa(ld.wdisp, 'DnDBase') || isa(ld.wdisp, 'IX_dataset_2d'))
+    if isfield(ld, 'wdisp') && ~isempty(ld.wdisp) && isa(ld.wdisp, 'd2d')
         cfg.wdisp = ld.wdisp;
         present.wdisp = true;
     end
 
     if isfield(ld, 'comb_ranges')
         if isempty(ld.comb_ranges)
-            cfg.comb_ranges = [];
-            present.comb_ranges = true;
-        elseif isstruct(ld.comb_ranges) && isfield(ld.comb_ranges, 'data_ranges')
-            cfg.comb_ranges = ld.comb_ranges;
-            present.comb_ranges = true;
+            cfg.comb_ranges = {};
+            present.comb_ranges = false;
         elseif iscell(ld.comb_ranges)
-            cfg.comb_ranges = struct('data_ranges', ld.comb_ranges);
+            cfg.comb_ranges = ld.comb_ranges;
             present.comb_ranges = true;
         end
     end
