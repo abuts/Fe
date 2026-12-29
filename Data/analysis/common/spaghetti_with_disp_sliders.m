@@ -598,7 +598,7 @@ GenerateSliders(editBox, true);
     end
 
 %--------------------------------------------------------------
-% Per-field GUI change callbacks (update app_config & save single field)
+% Per-field GUI change callbacks (update app_config in memory only)
 %--------------------------------------------------------------
     function onWdispChanged()
         try
@@ -607,7 +607,6 @@ GenerateSliders(editBox, true);
             uialert(fig, ME.message, 'DnD Cuts Error');
             return;
         end
-        save_single_field_safe_('wdisp');
         plot_dirty = true;
         replot_current_state_(true);
     end
@@ -619,14 +618,12 @@ GenerateSliders(editBox, true);
             uialert(fig, ME.message, 'Combine Ranges Error');
             return;
         end
-        save_single_field_safe_('comb_ranges');
         plot_dirty = true;
         replot_current_state_(true);
     end
 
     function onLabelsChanged()
         app_config.labels = parse_labels_text_(labelsEdit.Value);
-        save_single_field_safe_('labels');
         plot_dirty = true;
         replot_current_state_(true);
     end
@@ -634,7 +631,6 @@ GenerateSliders(editBox, true);
     function onDispFuncChanged()
         app_config.dispFunc = resolve_disp_func_from_text_(overplotEdit.Value);
         overplotEdit.Value = app_config.dispFunc;
-        save_single_field_safe_('dispFunc');
         replot_current_state_(false);
     end
 
@@ -650,24 +646,7 @@ GenerateSliders(editBox, true);
             return;
         end
         app_config.sliders_init = editBox.Value;
-        save_single_field_safe_('sliders_init');
         GenerateSliders(editBox, false);
-    end
-
-    function save_single_field_safe_(fieldName)
-        cfgFile = strtrim(configEdit.Value);
-        if isempty(cfgFile)
-            cfgFile = restart_fileName;
-        else
-            restart_fileName = cfgFile;
-        end
-        try
-            save_config_field_(cfgFile, app_config, fieldName);
-        catch ME
-            uialert(fig, ...
-                sprintf('Failed to save "%s" to "%s":\n%s', fieldName, cfgFile, ME.message), ...
-                'Configuration Save Error');
-        end
     end
 
     function replot_current_state_(forceReplot)
@@ -1092,10 +1071,10 @@ GenerateSliders(editBox, true);
 
     function sliderChanged(src, ~, editBox)
         sliderChanging(src, src.Value, editBox);
-        change_and_save_editbox_values(editBox);
+        update_editbox_values(editBox);
     end
 
-    function change_and_save_editbox_values(editBox)
+    function update_editbox_values(editBox)
         res = editBox.UserData;
         if ~isstruct(res) || ~isfield(res, 'names') || isempty(res.names)
             return;
@@ -1110,6 +1089,5 @@ GenerateSliders(editBox, true);
         textValue = strjoin(sub_val, '; ');
         editBox.Value = textValue;
         app_config.sliders_init = textValue;
-        save_single_field_safe_('sliders_init');
     end
 end
