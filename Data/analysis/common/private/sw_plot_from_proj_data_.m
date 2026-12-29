@@ -46,7 +46,7 @@ for i=1:n_pannels
         if iscell(wdisp)
             hp{i} = wdisp{1};
         else
-            hp{i} = reshape(wdisp(:,1), 1, []);
+            hp{i} = reshape(wdisp, 1, []);
         end
     else
         [wdisp,idisp] = disp_fun(hkl(1,:),hkl(2,:),hkl(3,:),par);
